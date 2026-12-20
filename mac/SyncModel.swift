@@ -11,7 +11,14 @@ struct Snapshot: Decodable {
     var folders: [SharedFolder]
     var invites: [Invitation]
     var port: Int
+    var pairing: PairStatus
     var listenError: String?
+}
+
+struct PairStatus: Decodable, Equatable {
+    let phase: String
+    let message: String
+    let session: String?
 }
 
 struct Peer: Decodable, Identifiable {
@@ -85,6 +92,7 @@ struct Input: Encodable {
     var path: String?
     var device: String?
     var paused: Bool?
+    var password: String?
 }
 
 private struct Request: Encodable {

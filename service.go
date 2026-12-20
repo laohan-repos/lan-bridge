@@ -23,6 +23,7 @@ type syncService struct {
 	core     *engine
 	dataDir  string
 	syncPort int
+	pair     *pairing
 }
 
 type device struct {
@@ -96,17 +97,19 @@ type syncView struct {
 	Folders     []folderView `json:"folders"`
 	Invites     []invitation `json:"invites"`
 	Port        int          `json:"port"`
+	Pairing     pairStatus   `json:"pairing"`
 	ListenError string       `json:"listenError,omitempty"`
 }
 
 type form struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Address string `json:"address"`
-	Label   string `json:"label"`
-	Path    string `json:"path"`
-	Device  string `json:"device"`
-	Paused  bool   `json:"paused"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Label    string `json:"label"`
+	Path     string `json:"path"`
+	Device   string `json:"device"`
+	Paused   bool   `json:"paused"`
+	Password string `json:"password,omitempty"`
 }
 
 var (
@@ -147,6 +150,7 @@ func (d *syncService) state(ctx context.Context) (*syncView, error) {
 		}
 	}
 	state.ID = status.ID
+	state.Pairing = d.pair.status()
 	for _, listener := range status.ListenAddresses {
 		if listener.Error != "" {
 			state.ListenError = listener.Error
@@ -236,6 +240,11 @@ func (d *syncService) folderStatus(ctx context.Context, f folder, self string, p
 
 func (d *syncService) perform(ctx context.Context, route string, input form) error {
 	switch route {
+	case "pair/start":
+		return d.startPair(ctx, input.Password)
+	case "pair/cancel":
+		d.pair.cancel()
+		return nil
 	case "device/save":
 		return d.saveDevice(ctx, input)
 	case "device/remove":

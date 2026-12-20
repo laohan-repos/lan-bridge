@@ -29,6 +29,7 @@ notices() {
   cp "$src/LICENSE.txt" "$directory/Syncthing-LICENSE.txt"
   cp "$src/AUTHORS.txt" "$directory/Syncthing-AUTHORS.txt"
   cp "$("$go_bin" env GOROOT)/LICENSE" "$directory/Go-LICENSE.txt"
+  cp assets/Go-dependencies-NOTICES.txt "$directory/Go-dependencies-NOTICES.txt"
   cat > "$directory/Syncthing-SOURCE.txt" <<SOURCE
 Syncthing v${version}
 Copyright the Syncthing Authors.

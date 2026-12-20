@@ -11,11 +11,28 @@ struct EditorView: View {
     @State private var path = ""
     @State private var target = ""
     @State private var error: String?
+    @State private var password = ""
+    @State private var waiting = false
+    @State private var previousSession: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(editor.title).font(.title2.weight(.semibold))
             switch editor {
+            case .pair:
+                Text("在两台电脑上输入同一个密码。")
+                SecureField("配对密码（6 至 64 个字符）", text: $password)
+                    .accessibilityLabel("配对密码")
+                    .disabled(waiting)
+                if waiting {
+                    HStack(spacing: 9) {
+                        ProgressView().controlSize(.small)
+                        Text(model.snapshot?.pairing.phase == "waiting"
+                             ? model.snapshot?.pairing.message ?? "正在等待另一台电脑…"
+                             : "正在等待另一台电脑…")
+                    }
+                    .font(.callout)
+                }
             case .device(let peer):
                 input("对端设备码", "粘贴另一台电脑的完整设备码", text: $code)
                     .disabled(peer != nil)
@@ -38,17 +55,19 @@ struct EditorView: View {
             if let error { Text(error).font(.callout).foregroundColor(.red) }
             HStack {
                 Spacer()
-                Button("取消") { dismiss() }
+                Button("取消") { cancel() }
                     .keyboardShortcut(.cancelAction)
-                Button("保存") { save() }
-                    .keyboardShortcut(.defaultAction)
                     .disabled(model.working)
+                Button(editor.id == "password-pair" ? "开始配对" : "保存") { save() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(model.working || waiting)
             }
         }
         .padding(22)
         .frame(width: 465)
         .onAppear {
             switch editor {
+            case .pair: break
             case .device(let peer):
                 code = peer?.id ?? ""
                 name = peer?.label ?? ""
@@ -57,6 +76,18 @@ struct EditorView: View {
                 target = model.snapshot?.devices.first?.id ?? ""
             case .receive(let invite):
                 target = invite.device
+            }
+        }
+        .interactiveDismissDisabled(waiting || model.working)
+        .onChange(of: model.snapshot?.pairing) { status in
+            guard waiting, let status, status.session != previousSession else { return }
+            if status.phase == "paired" {
+                waiting = false
+                model.message = status.message
+                dismiss()
+            } else if status.phase == "expired" {
+                waiting = false
+                error = status.message
             }
         }
     }
@@ -93,6 +124,16 @@ struct EditorView: View {
         let route: String
         let data: Input
         switch editor {
+        case .pair:
+            previousSession = model.snapshot?.pairing.session
+            model.perform("pair/start", input: Input(password: password)) { result in
+                if let result { error = result }
+                else {
+                    password = ""
+                    waiting = true
+                }
+            }
+            return
         case .device:
             route = "device/save"
             data = Input(id: code, name: name, address: address)
@@ -106,6 +147,14 @@ struct EditorView: View {
         model.perform(route, input: data, message: "已保存") { result in
             if let result { error = result }
             else { dismiss() }
+        }
+    }
+
+    private func cancel() {
+        if waiting {
+            model.perform("pair/cancel") { _ in dismiss() }
+        } else {
+            dismiss()
         }
     }
 }

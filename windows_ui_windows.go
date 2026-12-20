@@ -83,6 +83,7 @@ const (
 	idFolderList
 	idDeviceList
 	idInviteList
+	idManualDevice
 )
 
 type point struct{ X, Y int32 }
@@ -112,12 +113,12 @@ type windowFont struct {
 }
 
 type mainControls struct {
-	Title, LocalName, IP, Code, Copy, Scan         uintptr
-	FoldersHeading, Folders, Path, FolderProgress  uintptr
-	Open, Versions, Pause, RemoveFolder, AddFolder uintptr
-	DevicesHeading, Devices, DeviceAddress         uintptr
-	AddDevice, EditDevice, RemoveDevice            uintptr
-	InvitesHeading, Invites, Accept, Status        uintptr
+	Title, LocalName, IP, Code, Copy, Scan            uintptr
+	FoldersHeading, Folders, Path, FolderProgress     uintptr
+	Open, Versions, Pause, RemoveFolder, AddFolder    uintptr
+	DevicesHeading, Devices, DeviceAddress            uintptr
+	AddDevice, EditDevice, RemoveDevice, ManualDevice uintptr
+	InvitesHeading, Invites, Accept, Status           uintptr
 }
 
 type desktopResult struct {
@@ -357,13 +358,15 @@ func (w *desktopWindow) createControls() error {
 		FolderProgress: label("添加设备后可开始同步"),
 		Open:           button("打开", idOpenFolder), Versions: button("历史版本", idVersions),
 		Pause: button("暂停", idPause), RemoveFolder: button("停止同步", idRemoveFolder),
-		DevicesHeading: label("连接的设备"), AddDevice: button("添加设备", idAddDevice),
+		DevicesHeading: label("连接的设备"), AddDevice: button("密码配对", idAddDevice),
 		Devices: listbox(w.hwnd, w.instance, w.font.Normal, idDeviceList), DeviceAddress: label(""),
 		EditDevice: button("编辑", idEditDevice), RemoveDevice: button("移除", idRemoveDevice),
+		ManualDevice:   button("手动添加", idManualDevice),
 		InvitesHeading: label("待接收的文件夹"),
 		Invites:        listbox(w.hwnd, w.instance, w.font.Normal, idInviteList),
 		Accept:         button("选择位置并接收", idAccept), Status: label("正在读取同步状态…"),
 	}
+	procShow.Call(w.ui.Code, 0)
 	for _, list := range []uintptr{w.ui.Folders, w.ui.Devices, w.ui.Invites} {
 		if list == 0 {
 			return fmt.Errorf("无法创建同步列表")
@@ -391,9 +394,8 @@ func (w *desktopWindow) layout() {
 	position(ui.Title, margin, 17, usable-140, 35)
 	position(ui.Scan, width-margin-102, 20, 102, 30)
 	position(ui.LocalName, margin, 64, usable, 20)
-	position(ui.Code, margin, 89, usable-110, 26)
 	position(ui.Copy, width-margin-101, 88, 101, 29)
-	position(ui.IP, margin, 122, usable, 21)
+	position(ui.IP, margin, 93, usable-110, 21)
 
 	position(ui.FoldersHeading, margin, 160, leftWidth-106, 23)
 	position(ui.AddFolder, margin+leftWidth-100, 155, 100, 29)
@@ -412,6 +414,7 @@ func (w *desktopWindow) layout() {
 	}
 	position(ui.EditDevice, right, buttonY+40, 75, 27)
 	position(ui.RemoveDevice, right+82, buttonY+40, 75, 27)
+	position(ui.ManualDevice, right+164, buttonY+40, 75, 27)
 
 	inviteY := buttonY + 76
 	position(ui.InvitesHeading, margin, inviteY, usable, 19)
@@ -519,6 +522,9 @@ func (w *desktopWindow) render(next *syncView) {
 		setText(w.ui.Status, "局域网监听遇到问题："+next.ListenError)
 	}
 	w.updateButtons()
+	if currentDialog != nil {
+		currentDialog.updatePair(next.Pairing)
+	}
 }
 
 func (w *desktopWindow) selectedFolder() *folderView {
@@ -551,6 +557,7 @@ func (w *desktopWindow) updateButtons() {
 	ready := w.state != nil
 	enable(ui.Copy, ready)
 	enable(ui.AddDevice, ready)
+	enable(ui.ManualDevice, ready)
 	enable(ui.AddFolder, ready && len(w.state.Devices) != 0)
 	enable(ui.Scan, ready && len(w.state.Folders) != 0)
 	enable(ui.Accept, w.selectedInvite() != nil)
@@ -583,7 +590,7 @@ func (w *desktopWindow) updateButtons() {
 		}
 		setText(ui.DeviceAddress, addr)
 	} else {
-		setText(ui.DeviceAddress, "在两台电脑上互相添加设备码")
+		setText(ui.DeviceAddress, "两台电脑输入同一个配对密码")
 	}
 }
 
@@ -651,6 +658,8 @@ func (w *desktopWindow) command(id, code uint16) {
 	case idScan:
 		w.schedule("scan", form{}, "已完成本地扫描", nil)
 	case idAddDevice:
+		w.showEditor("pair/start", nil, nil)
+	case idManualDevice:
 		w.showEditor("device/save", nil, nil)
 	case idEditDevice:
 		if peer != nil {

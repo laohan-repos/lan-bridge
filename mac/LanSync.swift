@@ -31,12 +31,14 @@ final class DesktopDelegate: NSObject, NSApplicationDelegate {
 }
 
 enum Editor: Identifiable {
+    case pair
     case device(Peer?)
     case folder
     case receive(Invitation)
 
     var id: String {
         switch self {
+        case .pair: return "password-pair"
         case .device(let peer): return peer?.id ?? "new-device"
         case .folder: return "new-folder"
         case .receive(let invite): return invite.key
@@ -45,6 +47,7 @@ enum Editor: Identifiable {
 
     var title: String {
         switch self {
+        case .pair: return "密码配对"
         case .device(let peer): return peer == nil ? "添加设备" : "编辑设备"
         case .folder: return "添加同步文件夹"
         case .receive: return "接收文件夹"
@@ -96,7 +99,7 @@ struct WorkspaceView: View {
                 Text(model.message.isEmpty ? "局域网直连" : model.message)
                     .lineLimit(2)
                 Spacer()
-                Text("局域同步 v0.2.0")
+                Text("局域同步 v0.3.0")
             }
             .font(.caption)
             .foregroundColor(.secondary)
@@ -154,21 +157,6 @@ struct WorkspaceView: View {
                 .font(.title2.weight(.semibold))
                 .foregroundColor(.white)
                 .lineLimit(2)
-            HStack(alignment: .center, spacing: 10) {
-                Text("设备码").foregroundColor(.white.opacity(0.8))
-                Text(state.id)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundColor(.white)
-                    .textSelection(.enabled)
-                    .lineLimit(2)
-                Spacer()
-                Button("复制设备码") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(state.id, forType: .string)
-                    model.message = "已复制本机设备码"
-                }
-                .controlSize(.regular)
-            }
         }
         .padding(17)
         .background(Color(red: 0.08, green: 0.23, blue: 0.19), in: RoundedRectangle(cornerRadius: 12))
@@ -207,7 +195,7 @@ struct WorkspaceView: View {
             }
             if state.folders.isEmpty {
                 empty(symbol: "folder", title: "还没有同步文件夹",
-                      caption: state.devices.isEmpty ? "先添加另一台设备" : "选择共享目录，或接收对方的邀请")
+                      caption: state.devices.isEmpty ? "先与另一台电脑配对" : "选择共享目录，或接收对方的邀请")
             }
             ForEach(state.folders) { folder in
                 VStack(alignment: .leading, spacing: 7) {
@@ -252,15 +240,27 @@ struct WorkspaceView: View {
             HStack {
                 Text("连接的设备").font(.headline)
                 Spacer()
-                Button {
-                    editor = .device(nil)
+                Menu {
+                    Button("手动添加设备") { editor = .device(nil) }
+                    Button("复制本机设备码") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(state.id, forType: .string)
+                        model.message = "已复制本机设备码"
+                    }
                 } label: {
-                    Label("添加设备", systemImage: "plus")
+                    Image(systemName: "ellipsis.circle").accessibilityLabel("设备选项")
                 }
+                .fixedSize()
+                Button {
+                    editor = .pair
+                } label: {
+                    Label("密码配对", systemImage: "lock")
+                }
+                .buttonStyle(.borderedProminent)
             }
             if state.devices.isEmpty {
                 empty(symbol: "laptopcomputer", title: "还没有配对设备",
-                      caption: "在两台电脑上互相添加设备码")
+                      caption: "两台电脑输入同一个配对密码")
             }
             ForEach(state.devices) { peer in
                 VStack(alignment: .leading, spacing: 7) {

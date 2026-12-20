@@ -64,7 +64,10 @@ func newService(ctx context.Context, config settings) (*syncService, func(), err
 		unlock()
 		return nil, nil, err
 	}
-	return &syncService{core: core, dataDir: config.dataDir, syncPort: config.syncPort}, func() {
+	service := &syncService{core: core, dataDir: config.dataDir, syncPort: config.syncPort}
+	service.pair = &pairing{ctx: ctx, remember: service.rememberPaired}
+	return service, func() {
+		service.pair.close()
 		core.close()
 		unlock()
 	}, nil
